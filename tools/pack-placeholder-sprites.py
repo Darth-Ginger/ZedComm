@@ -31,6 +31,7 @@ WEIGHT_FIRST_FRAME = 425
 DISPLAY_FIRST_FRAME = 431
 DISPLAY_SET = "zedcomm_display_01"
 WEIGHT_FACE_SET = "zedcomm_weight_face_01"
+CONTAINER_SENSOR_SET = "zedcomm_container_sensor_01"
 PLATE_TERMINAL_MASK = ((88, 229), (107, 218), (108, 249), (88, 249))
 WEIGHT_TERMINAL_MASK = ((72, 235), (81, 231), (85, 234), (82, 237), (79, 238), (75, 241), (73, 241))
 PLATE_SOCKETS = ((85, 235), (42, 235), (42, 208), (85, 208))
@@ -713,6 +714,62 @@ def weight_face_page(casing, x, y, led):
     return texture_page(WEIGHT_FACE_SET, atlas, metadata, 62)
 
 
+def container_sensor_frame(shape, stage, wired):
+    tile = Image.new("RGBA", (TILE_WIDTH, TILE_HEIGHT))
+    pen = ImageDraw.Draw(tile)
+    if shape == 0:
+        if wired:
+            draw_lead(tile, TILE_CENTER, (64, 243))
+        pen.polygon([(64, 229), (92, 243), (64, 255), (36, 243)],
+                    fill="#323632", outline="#171c1b")
+        pen.polygon([(64, 229), (91, 242), (64, 252), (37, 241)],
+                    fill="#6d7065", outline="#414a44")
+        pen.rounded_rectangle((49, 240, 78, 248), 2, fill="#252c28", outline="#959888")
+        for segment in range(4):
+            x = 52 + segment * 6
+            lit = stage != 5 and segment < stage
+            pen.rectangle((x, 242, x + 3, 245), fill="#c9a15e" if lit else "#4d5141")
+        pen.rectangle((62, 232, 67, 236), fill="#272923", outline="#a29a78")
+    else:
+        x, y = (83, 176) if shape == 1 else (91, 164)
+        if wired:
+            draw_lead(tile, (x, y + 34), (x, 216), TILE_CENTER)
+        pen.rounded_rectangle((x - 8, y + 2, x + 8, y + 32), 3,
+                              fill="#666f64", outline="#2d3832")
+        pen.rounded_rectangle((x - 4, y, x + 4, y + 34), 3,
+                              fill="#d4d3b5", outline="#263832")
+        pen.rectangle((x - 2, y + 4, x + 2, y + 29), fill="#435450")
+        if 0 < stage < 5:
+            pen.rectangle((x - 2, y + 30 - stage * 6, x + 2, y + 29), fill="#61a4ae")
+        pen.line((x - 2, y + 4, x - 2, y + 28), fill="#93b8b2")
+        for offset in (6, 12, 18, 24):
+            pen.line((x + 3, y + offset, x + 7, y + offset), fill="#c0b282")
+        pen.line((x - 5, y + 2, x + 5, y + 2), fill="#9c946f", width=3)
+        pen.line((x - 5, y + 32, x + 5, y + 32), fill="#9c946f", width=3)
+    return tile
+
+
+def container_sensor_page(textures):
+    atlas = Image.new("RGBA", (6 * TILE_WIDTH, 6 * TILE_HEIGHT))
+    records = []
+    for shape in range(3):
+        for wired in (False, True):
+            for stage in range(6):
+                tile = container_sensor_frame(shape, stage, wired)
+                left, top, right, bottom = tile.getbbox()
+                art = tile.crop((left, top, right, bottom))
+                index = len(records)
+                x, y = stage * TILE_WIDTH, index // 6 * TILE_HEIGHT
+                atlas.alpha_composite(art, (x, y))
+                records.append(sprite_record(index, x, y, art.width, art.height, left, top, CONTAINER_SENSOR_SET))
+                if stage == 3 and not wired and shape < 2:
+                    name = "StorageSensor" if shape == 0 else "FluidFillSensor"
+                    icon = Image.new("RGBA", (64, 64))
+                    icon.alpha_composite(art, ((64 - art.width) // 2, (64 - art.height) // 2))
+                    icon.save(textures / f"Item_ZedComm{name}.png")
+    return texture_page(CONTAINER_SENSOR_SET, atlas, b"".join(records), len(records))
+
+
 def main():
     atlas = Image.new("RGBA", (COLUMNS * TILE_WIDTH, ROWS * TILE_HEIGHT))
     metadata = bytearray()
@@ -812,12 +869,13 @@ def main():
     packs = MEDIA / "texturepacks"
     packs.mkdir(parents=True, exist_ok=True)
     (packs / f"{SET}.pack").write_bytes(
-        b"PZPK" + ints(1, 17) + original + routes + legacy_displays + display_faces + cabinet_page + switch_frames
+        b"PZPK" + ints(1, 18) + original + routes + legacy_displays + display_faces + cabinet_page + switch_frames
         + weight_face + door_pages() + contact_pages(textures) + cabinet_variants_page() + contact_pages(textures, window=True) + ir_page
+        + container_sensor_page(textures)
     )
 
     # Draw these nonblocking props in the same floor pass as vanilla overlays.
-    tiles = b"tdef" + ints(1, 13) + f"{SET}\n{SET}.png\n".encode("ascii")
+    tiles = b"tdef" + ints(1, 14) + f"{SET}\n{SET}.png\n".encode("ascii")
     assert count == CABINET_FRAME
     assert SWITCH_FRAME == CABINET_FRAME + 1
     switch_count = len(WALL_MOUNTS) * len(SWITCH_ART)
@@ -863,6 +921,8 @@ def main():
     tiles += b"zedcomm_window_contact_01\nzedcomm_window_contact_01.png\n" + ints(12, 4, 12, 48)
     tiles += ints(0) * 48
     tiles += b"zedcomm_ir_01\nzedcomm_ir_01.png\n" + ints(1, 1, 13, 1) + ints(0)
+    tiles += f"{CONTAINER_SENSOR_SET}\n{CONTAINER_SENSOR_SET}.png\n".encode("ascii") + ints(6, 6, 14, 36)
+    tiles += (ints(1) + b"FloorOverlay\n\n") * 12 + ints(0) * 24
     (MEDIA / f"{SET}.tiles").write_bytes(tiles)
 
 

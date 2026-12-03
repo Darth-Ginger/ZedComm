@@ -1,17 +1,16 @@
 #!/usr/bin/env python3
-"""Draws workshop/ZedComm/preview.png: 256x256 pixel art, no dependencies.
+"""Draws the original ZedComm cover: 256x256 pixel art, no dependencies.
 
 A pressure plate sends the byte 0x5A over an eight-line cable to a display,
 under the ZEDCOMM title. Drawn on a 128x128 grid and scaled 2x so the pixels
 stay crisp. Rerun after editing to regenerate the image.
 """
+import argparse
 import struct
 import zlib
 from pathlib import Path
 
 GRID, SCALE = 128, 2
-OUT = Path(__file__).resolve().parent.parent / "workshop/ZedComm/preview.png"
-
 BG = (16, 22, 17)
 GRID_DOT = (28, 38, 30)
 FRAME = (60, 84, 64)
@@ -136,5 +135,10 @@ def png(pixels, scale):
             + chunk(b"IDAT", zlib.compress(bytes(raw), 9)) + chunk(b"IEND", b""))
 
 
-OUT.write_bytes(png(px, SCALE))
-print(f"wrote {OUT} ({GRID * SCALE}x{GRID * SCALE})")
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Draw the original ZedComm Workshop cover.")
+    parser.add_argument("output", type=Path, help="New PNG file to write")
+    args = parser.parse_args()
+    with args.output.open("xb") as output:
+        output.write(png(px, SCALE))
+    print(f"wrote {args.output} ({GRID * SCALE}x{GRID * SCALE})")

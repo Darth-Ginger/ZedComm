@@ -1,16 +1,19 @@
 #!/usr/bin/env python3
-"""Writes the ZedComm crafting recipes from the one table below.
+"""Writes the ZedComm crafting recipes from tools/recipes.csv.
 
 Outputs, all rewritten in place:
   - the craftRecipe blocks at the end of media/scripts/ZedComm_Items.txt
   - media/lua/shared/Translate/EN/Recipes.json
   - docs/recipes.md, the readable table published with the mod
 
-Change a recipe here, run this script, and commit the three files together.
+Edit tools/recipes.csv and run this script to regenerate the outputs.
 `--check` writes nothing and exits 1 if any of them is out of date.
 """
+import csv
 import json
+import re
 import sys
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -19,95 +22,64 @@ ITEMS = MEDIA / "scripts/ZedComm_Items.txt"
 NAMES = MEDIA / "lua/shared/Translate/EN/ItemName.json"
 RECIPE_NAMES = MEDIA / "lua/shared/Translate/EN/Recipes.json"
 TABLE = ROOT / "docs/recipes.md"
+RECIPE_DATA = Path(__file__).with_name("recipes.csv")
 
-SCRAP, WIRE, SHEET = "Base.ElectronicsScrap", "Base.ElectricWire", "Base.SheetMetal"
+WIRE = "Base.ElectricWire"
 # A roll of Base.Wire holds 10 units, and a recipe input counts units.
 ROLL, ROLL_UNITS = "Base.Wire", 10
-BASIC, ADVANCED = "ZedComm.BasicAdapter", "ZedComm.AdvancedAdapter"
-BASE_NAMES = {SCRAP: "Electronics Scrap", WIRE: "Electric Wire", SHEET: "Sheet Metal", ROLL: "Wire"}
+BASE_NAMES = {"Base.ElectronicsScrap": "Electronics Scrap", "Base.SheetMetal": "Sheet Metal", ROLL: "Wire"}
 # One unit of roll wire stands in for one Electric Wire in every recipe.
 SCRIPT_TYPES = {WIRE: f"{WIRE};{ROLL}"}
 TABLE_NAMES = {WIRE: "Electric Wire or Wire"}
 
-# (section, item, Electrical level or None, time, ingredients, amount made, tool kept, Electrical XP)
-RECIPES = [
-    ("Adapters", "BasicAdapter", 1, 50, {SCRAP: 1, WIRE: 1}, 1, True, 4),
-    ("Adapters", "AdvancedAdapter", 3, 100, {SCRAP: 3, WIRE: 2}, 1, True, 8),
-
-    ("Wire and devices", "DoorContact", 1, 50, {BASIC: 1, SCRAP: 1, WIRE: 1}, 1, True, 4),
-    ("Wire and devices", "WindowContact", 1, 50, {BASIC: 1, SCRAP: 1, WIRE: 1}, 1, True, 4),
-    ("Wire and devices", "StorageSensor", 1, 50, {BASIC: 1, SCRAP: 1, WIRE: 1}, 1, True, 4),
-    ("Wire and devices", "FluidFillSensor", 1, 50, {BASIC: 1, SCRAP: 1, WIRE: 1}, 1, True, 4),
-    ("Wire and devices", "SignalWire", None, 30, {WIRE: 1}, 5, False, 1),
-    ("Wire and devices", "NetworkSwitch", None, 60, {SCRAP: 1, WIRE: 1}, 1, True, 2),
-    ("Wire and devices", "TimeOfDaySensor", 1, 70, {BASIC: 1, SCRAP: 1, WIRE: 1}, 1, True, 4),
-    ("Wire and devices", "PowerSensor", 1, 70, {BASIC: 1, SCRAP: 1, WIRE: 1}, 1, True, 4),
-    ("Wire and devices", "DaylightSensor", 2, 70, {BASIC: 1, SCRAP: 2, WIRE: 1}, 1, True, 5),
-    ("Wire and devices", "RainIntensitySensor", 2, 70, {BASIC: 1, SCRAP: 2, WIRE: 1}, 1, True, 5),
-    ("Wire and devices", "PressurePlate", 1, 80, {SHEET: 1, BASIC: 1}, 1, True, 4),
-    ("Wire and devices", "OccupancyPlate", 2, 80, {SHEET: 1, SCRAP: 1, BASIC: 1}, 1, True, 5),
-    ("Wire and devices", "IRSensor", 2, 100, {BASIC: 1, SCRAP: 2, WIRE: 1}, 1, True, 6),
-    ("Wire and devices", "WeightPlate", 2, 100, {SHEET: 1, SCRAP: 2, BASIC: 1}, 1, True, 6),
-    ("Wire and devices", "NumericDisplay", 2, 80, {SCRAP: 2, BASIC: 1}, 1, True, 5),
-    ("Wire and devices", "AdvancedDisplay", 3, 100, {SCRAP: 3, ADVANCED: 1}, 1, True, 8),
-
-    ("Cabinets", "SmallCabinet", 1, 80, {SHEET: 1, BASIC: 1}, 1, True, 3),
-    ("Cabinets", "AdvancedSmallCabinet", 3, 80, {SHEET: 1, ADVANCED: 1}, 1, True, 4),
-
-    ("Cabinets", "LargeCabinet", 2, 110, {SHEET: 2, SCRAP: 1, BASIC: 1}, 1, True, 4),
-    ("Cabinets", "AdvancedLargeCabinet", 4, 110, {SHEET: 2, SCRAP: 1, ADVANCED: 1}, 1, True, 6),
-    ("Cabinets", "XLCabinet", 3, 145, {SHEET: 4, SCRAP: 2, BASIC: 1}, 1, True, 6),
-    ("Cabinets", "AdvancedXLCabinet", 5, 145, {SHEET: 4, SCRAP: 2, ADVANCED: 1}, 1, True, 8),
-    ("Cabinets", "TabletopCabinet", 1, 80, {SHEET: 1, BASIC: 1}, 1, True, 3),
-    ("Cabinets", "AdvancedTabletopCabinet", 3, 80, {SHEET: 1, ADVANCED: 1}, 1, True, 4),
-    ("Cabinets", "WallCabinet", 2, 110, {SHEET: 2, SCRAP: 1, BASIC: 1}, 1, True, 4),
-    ("Cabinets", "AdvancedWallCabinet", 4, 110, {SHEET: 2, SCRAP: 1, ADVANCED: 1}, 1, True, 6),
-
-    ("Connection modules", "InputExtension", 1, 40, {SCRAP: 1, WIRE: 1}, 1, True, 2),
-    ("Connection modules", "OutputExtension", 1, 40, {SCRAP: 1, WIRE: 1}, 1, True, 2),
-    ("Connection modules", "SplitterModule", 1, 50, {SCRAP: 1, WIRE: 2}, 1, True, 3),
-
-    ("Logic modules", "ThresholdModule", 1, 50, {SCRAP: 1, WIRE: 1}, 1, True, 4),
-    ("Logic modules", "NotModule", 1, 50, {SCRAP: 1, WIRE: 1}, 1, True, 4),
-    ("Logic modules", "AndModule", 2, 50, {SCRAP: 1, WIRE: 1}, 1, True, 4),
-    ("Logic modules", "OrModule", 2, 50, {SCRAP: 1, WIRE: 1}, 1, True, 4),
-    ("Logic modules", "XorModule", 2, 50, {SCRAP: 1, WIRE: 1}, 1, True, 4),
-
-    ("Arithmetic modules", "AdderModule", 2, 60, {SCRAP: 2, WIRE: 1}, 1, True, 5),
-    ("Arithmetic modules", "SubtractorModule", 2, 60, {SCRAP: 2, WIRE: 1}, 1, True, 5),
-    ("Arithmetic modules", "MultiplierModule", 3, 60, {SCRAP: 3, WIRE: 1}, 1, True, 6),
-
-    ("Memory and timing modules", "CacheModule", 2, 60, {SCRAP: 2, WIRE: 1}, 1, True, 5),
-    ("Memory and timing modules", "TimerModule", 2, 60, {SCRAP: 2, WIRE: 1}, 1, True, 4),
-    ("Memory and timing modules", "WaitModule", 2, 60, {SCRAP: 2, WIRE: 1}, 1, True, 4),
-
-    ("Source modules", "MainsSourceModule", 2, 60, {SCRAP: 1, WIRE: 2}, 1, True, 4),
-    ("Source modules", "BatterySourceModule", 1, 50, {SCRAP: 1, WIRE: 1}, 1, True, 4),
-]
-
-# The Basic cabinet item is SmallCabinet; its recipe keeps the clearer name.
-RECIPE_IDS = {"SmallCabinet": "ZedCommMakeBasicSmallCabinet"}
-
-
-def recipe_id(item):
-    return RECIPE_IDS.get(item, "ZedCommMake" + item)
-
 
 def all_recipes():
-    """Each table row as (id, label suffix, row), plus the whole-roll Signal Wire recipe."""
-    out = []
-    for row in RECIPES:
-        item = row[1]
-        out.append((recipe_id(item), "", row))
-        if item == "SignalWire":
-            # Cutting a whole roll takes longer, but less than ten single cuts.
-            roll = row[:3] + (row[3] * 5, {ROLL: ROLL_UNITS}, row[5] * ROLL_UNITS) + row[6:]
-            out.append((recipe_id(item) + "FromWireRoll", " (whole Wire roll)", roll))
-    return out
+    recipes = []
+    with RECIPE_DATA.open(encoding="utf-8-sig", newline="") as source:
+        reader = csv.DictReader(source, strict=True)
+        try:
+            for fields in reader:
+                if None in fields or None in fields.values():
+                    raise ValueError("wrong number of columns")
+                group = fields["group"]
+                item = fields["item"]
+                level = int(fields["electrical"] or "0")
+                time = int(fields["time"])
+                made = int(fields["output"])
+                tool = {"yes": True, "no": False}[fields["screwdriver"]]
+                xp = Decimal(fields["xp"])
+                if not group or not item or level < 0 or time < 1 or made < 1:
+                    raise ValueError("invalid group, item, Electrical level, time, or output quantity")
+                if not xp.is_finite() or xp < 0:
+                    raise ValueError("xp must be a finite, nonnegative number")
+
+                inputs = {}
+                for ingredient in fields["ingredients"].split(";"):
+                    full_type, quantity = ingredient.split(":")
+                    count = int(quantity)
+                    if not full_type or full_type in inputs or count < 1:
+                        raise ValueError(f"invalid or repeated ingredient: {ingredient}")
+                    inputs[full_type] = count
+
+                identifier = fields["recipe_id"] or "ZedCommMake" + item
+                recipes.append((identifier, "", (group, item, level, time, inputs, made, tool, xp)))
+                if item == "SignalWire":
+                    # Cutting a whole roll takes longer than one cut and less than ten.
+                    roll = (group, item, level, time * 5, {ROLL: ROLL_UNITS}, made * ROLL_UNITS, tool, xp)
+                    recipes.append((identifier + "FromWireRoll", " (whole Wire roll)", roll))
+        except (csv.Error, InvalidOperation, KeyError, ValueError) as error:
+            sys.exit(f"{RECIPE_DATA.name}:{reader.line_num}: {error}")
+
+    identifiers = set()
+    for identifier, _suffix, _row in recipes:
+        if identifier in identifiers:
+            sys.exit(f"{RECIPE_DATA.name}: duplicate recipe ID: {identifier}")
+        identifiers.add(identifier)
+    return recipes
 
 
 def display_name(names, full_type):
-    return BASE_NAMES.get(full_type) or names[full_type].replace("ZedComm ", "", 1)
+    return BASE_NAMES.get(full_type) or names.get(full_type, full_type).replace("ZedComm ", "", 1)
 
 
 def script_block(identifier, item, level, time, inputs, made, tool, xp):
@@ -116,7 +88,7 @@ def script_block(identifier, item, level, time, inputs, made, tool, xp):
     if level:
         lines.append(f"        SkillRequired = Electricity:{level},")
     if xp:
-        lines.append(f"        xpAward = Electricity:{xp},")
+        lines.append(f"        xpAward = Electricity:{xp:f},")
     lines += ["        Tags = InHandCraft;Electrical,", "        category = ZedComm,",
               "        inputs", "        {"]
     if tool:
@@ -128,10 +100,10 @@ def script_block(identifier, item, level, time, inputs, made, tool, xp):
     return "\n".join(lines)
 
 
-def build(names):
+def build(names, recipes):
     items = ITEMS.read_text(encoding="utf-8")
     head = items[:items.index("    craftRecipe ")]
-    recipes = all_recipes()
+    icons = dict(re.findall(r"^    item (\w+)\n    \{[^}]*?^        Icon\s*=\s*(\w+),", head, re.MULTILINE))
     blocks = [script_block(identifier, *row[1:]) for identifier, _suffix, row in recipes]
     script = head + "\n\n".join(blocks) + "\n}\n"
 
@@ -146,19 +118,26 @@ def build(names):
     table = ["# ZedComm crafting recipes", "",
              "Every recipe is in the crafting menu under ZedComm. Recipes marked with a screwdriver "
              "need one in the inventory and do not use it up. Electrical is the skill level required; "
-             "a dash means none. XP is the base Electrical award per craft.", "",
+             "a dash means none. XP is the base Electrical award per craft. "
+             "Images show the crafted item's inventory icon. Some items share an icon.", "",
              f"Wire means the roll of wire, which holds {ROLL_UNITS} units; amounts of it are in units. "
              "One unit can be used wherever a recipe asks for one Electric Wire.", "",
-             "This file is written by `tools/make-recipes.py`. Change recipes there, not here.", ""]
+             "Generated from [tools/recipes.csv](../tools/recipes.csv) by `tools/make-recipes.py`.", ""]
     section = None
     for _identifier, _suffix, (group, item, level, _time, inputs, made, tool, xp) in recipes:
         if group != section:
             section = group
-            table += [f"## {group}", "", "| Makes | Electrical | XP | Ingredients | Screwdriver |",
-                      "| --- | --- | ---: | --- | --- |"]
+            table += [f"## {group}", "", "| Icon | Makes | Electrical | XP | Ingredients | Screwdriver |",
+                      "| :---: | --- | --- | ---: | --- | --- |"]
         name = display_name(names, "ZedComm." + item)
         makes = f"{made} x {name}" if made > 1 else name
-        table.append(f"| {makes} | {level or '-'} | {xp} | {listed(inputs)} | {'Yes' if tool else 'No'} |")
+        icon = "-"
+        if item in icons:
+            texture = MEDIA / "textures" / f"Item_{icons[item]}.png"
+            if texture.is_file():
+                source = texture.relative_to(ROOT).as_posix()
+                icon = f'<img src="../{source}" alt="" width="48">'
+        table.append(f"| {icon} | {makes} | {level or '-'} | {xp:f} | {listed(inputs)} | {'Yes' if tool else 'No'} |")
     text = "\n".join(table)
     for heading in sorted({row[0] for _i, _s, row in recipes}):
         text = text.replace(f"|\n## {heading}", f"|\n\n## {heading}")
@@ -167,7 +146,8 @@ def build(names):
 
 def main():
     names = json.loads(NAMES.read_text(encoding="utf-8"))
-    outputs = build(names)
+    recipes = all_recipes()
+    outputs = build(names, recipes)
     if "--check" in sys.argv[1:]:
         stale = [str(path.relative_to(ROOT)) for path, text in outputs.items()
                  if not path.exists() or path.read_text(encoding="utf-8") != text]
@@ -176,7 +156,7 @@ def main():
         return
     for path, text in outputs.items():
         path.write_text(text, encoding="utf-8", newline="\n")
-    print(f"wrote {len(all_recipes())} recipes")
+    print(f"wrote {len(recipes)} recipes")
 
 
 if __name__ == "__main__":

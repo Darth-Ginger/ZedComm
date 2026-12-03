@@ -1,74 +1,26 @@
 # ZedComm
 
-A Project Zomboid Build 42 singleplayer mod for wired electronics. Connect pressure plates, switches and contacts to displays, powered lamps or doors, or route them through cabinets with logic, arithmetic and timing modules.
+![ZedComm cover art based on a wired cabinet and door circuit in Project Zomboid](docs/images/zedcomm-readme-cover.png)
 
-Requires Build 42.13.0 or later. Multiplayer support is outside the current release.
+**Wired automation for Project Zomboid.** Connect sensors to displays, lamps, and doors. Use circuit cabinets to combine signals, set thresholds, or time an action.
 
-## Documentation
+**Build 42.13.0 or later | Singleplayer | In development**
 
-- [Player Guide](docs/player-placement.md)
-- [Crafting Recipes](docs/recipes.md)
-- [Architecture Reference](docs/architecture.md)
-- [Sprite Sources](art/first-release-concepts/README.md)
+![Pressure plates and a circuit cabinet wired to a door in Project Zomboid](docs/images/zedcomm-cabinet-circuit.png)
 
-## Layout
+*An in-game door circuit. Fixture artwork is provisional.*
 
-```
-docs/adr/              decision records
-tests/                 tests of the simulation core, network model and registry, run outside the game
-tools/link-dev.ps1|sh  links the game's Workshop folder to workshop/ZedComm
-tools/build.ps1|sh     checks and copies workshop/ZedComm into dist/
-tools/selftest.sh      exercises the bash tools against a scratch Workshop folder
-tools/make-preview.py  redraws workshop/ZedComm/preview.png
-tools/make-recipes.py  writes the recipes, their names and docs/recipes.md from one table
-workshop/ZedComm/      the Workshop item: the only folder the game and the uploader see
-  workshop.txt  preview.png
-  Contents/mods/ZedComm/
-    common/
-    42/  mod.info  media/lua/{shared,client,server}/ZedComm/
-dist/                  build output (gitignored)
-```
+## What you can build
 
-Everything that ships lives under `workshop/ZedComm/`. Keep docs, notes and scripts out of it; the build stops on any file type the game does not use.
+- **Read a sensor.** Wire a pressure plate to a numeric display and see the value change when you step on it.
+- **Turn on a light for a vehicle.** Connect a weight plate to a lamp and use a threshold to filter out lighter loads.
+- **Control a door.** Route separate lock and open signals through a cabinet, or use a door contact as a source for another circuit.
 
-Keep all Lua under a `ZedComm/` subfolder of `shared`, `client` and `server`. Files at the same path in two mods overwrite each other. Never change `id=ZedComm` in `mod.info`.
+## Start here
 
-## Contributor tools
-
-The game reads the Workshop item directly. Contributors can use the scripts to link a working copy, run tests, or create a checked release package.
-
-The build and link tools have PowerShell (`.ps1`) and bash (`.sh`) versions. The bash scripts run on Linux and in Git Bash on Windows. Both link tools use a directory junction on Windows. Bash options are `--zip`, `--deploy`, `--remove` and `--workshop-dir <dir>`. PowerShell options are `-Zip`, `-Deploy`, `-Remove` and `-WorkshopDir <dir>`.
-
-## Testing in the game (Windows)
-
-Once, from the repo root in PowerShell (or `tools/link-dev.sh` in Git Bash):
-
-```powershell
-.\tools\link-dev.ps1
-```
-
-That creates a junction `%USERPROFILE%\Zomboid\Workshop\ZedComm` pointing at `workshop\ZedComm`. Enable ZedComm in the game's Mods menu; edits load on the next game or Lua reload, with no build step. `.\tools\link-dev.ps1 -Remove` deletes the link only.
-
-## Running offline tests
-
-Install Lua 5.1 and run `tests/run.sh` from Bash. The integration suites share fixtures in `tests/support/`. Set `PZ_LUA` to the installed game's `media/lua` directory to include the native cursor suites. Without it, the runner skips those two suites. Run a single suite with `lua5.1 tests/cabinet_editor_test.lua`.
-
-## Building a release
-
-```powershell
-.\tools\build.ps1          # checks, then copies to dist\ZedComm
-.\tools\build.ps1 -Zip     # also dist\ZedComm-<modversion>.zip
-.\tools\build.ps1 -Deploy  # also copies into the game's Workshop folder
-```
-
-`-Deploy` refuses while the dev link exists, because copying through it would overwrite the repo. Run `.\tools\link-dev.ps1 -Remove` first. To upload, point the in-game Workshop uploader at the deployed copy.
-
-The build stops if `mod.info` lacks `name`, `id` or `versionMin`, or if a stray file type is in the item. The bash build also runs the Lua suite. Run `tests/run.sh` separately when building with PowerShell.
-
-CI (`.github/workflows/build.yml`) runs both tool sets on every push: PowerShell and Git Bash on Windows, bash on Linux, each checking the link, the deploy guard and the stray-file check.
-
-`preview.png` is drawn by `tools/make-preview.py` (plain Python, no libraries): a pressure plate sending 0x5A over eight lines to a display. Edit and rerun it to change the image.
-
-## Decisions
-
-See the [architecture decision records](docs/adr/) for design rationale.
+| | |
+| --- | --- |
+| **Players** | [Install ZedComm and wire your first circuit](docs/player-placement.md) |
+| **Developers** | [Set up the checkout, run tests, and build the mod](CONTRIBUTING.md) |
+| **Testers** | [Try a circuit and share what happened](docs/playtesting.md) |
+| **Artists** | [See the placeholder art and how to offer an unpaid contribution](docs/art-contributions.md) |

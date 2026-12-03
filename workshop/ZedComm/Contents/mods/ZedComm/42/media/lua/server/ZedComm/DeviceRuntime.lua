@@ -8,6 +8,7 @@ local Definitions = ZedComm.DeviceDefinitions
 local Simulation = ZedComm.Simulation
 local Runtime = {}
 local Relay = ZedComm.RelayLamp
+local ContainerSensors = ZedComm.ContainerSensors
 local pressureSensorId = "ZedComm.PressureSensor"
 local weightPlateId = "ZedComm.WeightPlate"
 local network, topologyVersion
@@ -354,6 +355,16 @@ end
 
 function Runtime.forEachTestSource(visit)
     for object, value in pairs(testSources) do visit(object, value) end
+end
+
+function Runtime.forEachContainerSensor(visit)
+    for i = 1, #sources do
+        local entry = sources[i]
+        local id = entry.piece.definitionId
+        if entry.object and (id == ContainerSensors.STORAGE or id == ContainerSensors.FLUID) then
+            visit(entry.object, entry.piece, entry.reading)
+        end
+    end
 end
 
 local function sampleSource(cell, entry)

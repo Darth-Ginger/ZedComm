@@ -7,11 +7,13 @@ require "ZedComm/DoorVisuals"
 require "ZedComm/InternalCircuit"
 require "ZedComm/Devices/RelayLamp"
 require "ZedComm/Devices/NetworkSwitch"
+require "ZedComm/Devices/ContainerSensors"
 local Shape = ZedComm.WireShape
 local ModuleVisuals = ZedComm.ModuleVisuals
 local Relay = ZedComm.RelayLamp
 local Switch = ZedComm.NetworkSwitch
 local Circuit = ZedComm.InternalCircuit
+local ContainerSensors = ZedComm.ContainerSensors
 local leadDirections = { 0, 1, 2, 4, 8 }
 local floorCabinetLeads = {
     [1] = "zedcomm_devices_01_4", [2] = "zedcomm_devices_01_5",
@@ -160,6 +162,14 @@ local function refreshSquare(square, network)
     end
 end
 
+local function refreshContainerSensor(object, piece, reading)
+    local host = ZedComm.DoorContact.host(object)
+    if host then
+        setWorldSprite(object, ContainerSensors.visualSprite(host, piece.definitionId, piece.state, reading,
+            piece.ports.signal))
+    end
+end
+
 local function onTick()
     local network = currentNetwork()
     ZedComm.DoorVisuals.update(network, getCell())
@@ -171,6 +181,7 @@ local function onTick()
     end
     local cell = getCell()
     if not cell then return end
+    ZedComm.DeviceRuntime.forEachContainerSensor(refreshContainerSensor)
     local seen = pendingSquares
     pendingSquares = {}
     for square in pairs(seen) do refreshSquare(square, network) end

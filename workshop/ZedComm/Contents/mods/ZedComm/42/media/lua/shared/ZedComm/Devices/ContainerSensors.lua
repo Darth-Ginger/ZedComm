@@ -12,7 +12,7 @@ local function storageType(host)
     if not name then return nil end
     if name:match("^carpentry_01_1[6-9]$") then return "crate" end
     local shelf = tonumber(name:match("^crafted_05_(%d+)$"))
-    if shelf and shelf >= 36 and shelf <= 43 then return "shelves" end
+    if shelf and shelf >= 36 and shelf <= 39 then return "shelves" end
 end
 
 local function containerAt(host, index)
@@ -61,13 +61,28 @@ local function storageSample(host, _, state)
     return byte(container:getCapacityWeight(), container:getEffectiveCapacity(player), state.mode == "free")
 end
 
+local collectorShapes = {
+    carpentry_02_54 = 1, carpentry_02_55 = 1, carpentry_02_120 = 1,
+    carpentry_02_122 = 2, carpentry_02_124 = 2, carpentry_02_126 = 2, carpentry_02_127 = 2,
+}
+
 local function collectorHost(host)
-    return spriteName(host) == "carpentry_02_54"
+    return collectorShapes[spriteName(host)]
+end
+
+function Sensors.visualSprite(host, id, state, reading, wired)
+    local shape = id == Sensors.FLUID and collectorHost(host) or 0
+    local stage = 5
+    if reading ~= nil then
+        if id == Sensors.STORAGE and state.mode == "free" then reading = 255 - reading end
+        stage = math.floor((reading + 0.5) * 4 / 255)
+    end
+    return "zedcomm_container_sensor_01_" .. (shape * 12 + stage + (wired and 6 or 0))
 end
 
 Contact.register(Sensors.STORAGE, {
     name = "Storage Sensor",
-    sprite = "zedcomm_contact_floor_01_0",
+    sprite = "zedcomm_container_sensor_01_5",
     matchHost = storageType,
     canFit = function(host) return #Sensors.compartments(host) > 0 end,
     installState = function(host, selection) return Sensors.storageState(host, selection, "fullness") end,
@@ -76,7 +91,7 @@ Contact.register(Sensors.STORAGE, {
 
 Contact.register(Sensors.FLUID, {
     name = "Fluid Fill Sensor",
-    sprite = "zedcomm_contact_floor_01_0",
+    sprite = "zedcomm_container_sensor_01_17",
     matchHost = collectorHost,
     canFit = function(host) return collectorHost(host) and host:getFluidContainer() ~= nil end,
     sample = function(host)

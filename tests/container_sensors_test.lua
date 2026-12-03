@@ -60,6 +60,17 @@ local function reading(tile, id)
     return function() return test.placedReading(output) end, wire
 end
 
+local function sensorSprite(object, id)
+    local name
+    ZedComm.DeviceRuntime.forEachContainerSensor(function(fixture, piece, value)
+        if piece.id == id then
+            check(Contact.host(fixture) == object, "rendered sensor is bound to its native host")
+            name = Sensors.visualSprite(object, piece.definitionId, piece.state, value, piece.ports.signal)
+        end
+    end)
+    return name
+end
+
 local crateTile = test.floorTile(412, 413)
 local crate = host(crateTile, "carpentry_01_16")
 compartment(crate, "Crate", 60, 60)
@@ -95,6 +106,8 @@ local shelfReading, shelfWire = reading(shelfTile, shelfId)
 check(shelfReading() == 64, "storage uses selected compartment and defaults to fullness")
 local configure = queue(shelfTile, "Storage Sensor", "2. Bottom - Free capacity")
 check(configure:isValid() and configure:complete() and shelfReading() == 191, "free capacity persists on the same jack")
+check(sensorSprite(shelf, shelfId) == "zedcomm_container_sensor_01_7",
+    "plate shows quarter fullness even when its wire sends free capacity")
 test.registry, test.java = test.start(test.save(test.java))
 local piece = test.registry.network.pieces[shelfId]
 check(piece.state.compartment == 1 and piece.state.mode == "free" and piece.ports.signal == shelfWire
@@ -131,8 +144,10 @@ check(fit:isValid() and fit:complete(), "native collector accepts a timed fluid 
 local fluidId = assert(collector:getModData().zedcommContact)
 local fluidReading, fluidWire = reading(collectorTile, fluidId)
 check(fluidReading() == 0, "empty collector sends valid zero")
+check(sensorSprite(collector, fluidId) == "zedcomm_container_sensor_01_18", "empty crate shows an empty wired sight tube")
 fluid.amount = 200
 check(fluidReading() == 128, "collector samples native amount and capacity")
+check(sensorSprite(collector, fluidId) == "zedcomm_container_sensor_01_20", "half-full crate shows a half-full sight tube")
 test.registry, test.java = test.start(test.save(test.java))
 check(fluidReading() == 128, "collector binding survives reload")
 collector.fluid = nil
@@ -143,6 +158,33 @@ check(detach:isValid() and detach:complete() and collector.fluid == fluid and fl
     and fluid.capacity == 400 and fluid.nativeSetting == "untouched" and collector:getModData().canBeWaterPiped
     and not collector:getModData().zedcommContact and not test.registry.network.pieces[fluidWire].links[fluidId]
     and test.inventory:getFirstType(Sensors.FLUID), "detachment returns the sensor, disconnects the wire, and preserves the fluid fixture")
+
+local barrelTile = test.floorTile(412, 419)
+local barrel = host(barrelTile, "carpentry_02_122")
+barrel.fluid = fluid
+barrel.fluid.amount, barrel.fluid.capacity = 450, 600
+fit = queue(barrelTile, "Fluid Fill Sensor", "Fit fluid fill sensor")
+check(fit:isValid() and fit:complete(), "round collector accepts the same fitting")
+local barrelId = assert(barrel:getModData().zedcommContact)
+ZedComm.DeviceRuntime.prepare(test.registry)
+check(sensorSprite(barrel, barrelId) == "zedcomm_container_sensor_01_27",
+    "unwired barrel draws three-quarters full using its own mount")
+local barrelReading = reading(barrelTile, barrelId)
+check(barrelReading() == 191, "barrel sends its fill fraction")
+local closedBarrel
+package.loaded["TimedActions/ISOpenCloseLid"] = true
+ISOpenCloseLid = { complete = function(action)
+    fire("OnObjectAboutToBeRemoved", action.barrel)
+    test.takeOff(action.square, action.barrel)
+    closedBarrel = host(action.square, action.sprite)
+    closedBarrel.fluid = action.barrel.fluid
+    return true
+end }
+require "ZedComm/ContainerSensorControls"
+check(ISOpenCloseLid.complete({ barrel = barrel, square = barrelTile, sprite = "carpentry_02_126" })
+    and closedBarrel:getModData().zedcommContact == barrelId
+    and barrelReading() == 191 and sensorSprite(closedBarrel, barrelId) == "zedcomm_container_sensor_01_33",
+    "closing the lid preserves the same fitting and signal")
 fire("OnObjectAboutToBeRemoved", shelf)
 test.takeOff(shelfTile, shelf)
 check(not test.registry.network.pieces[shelfId] and not test.registry.network.pieces[shelfWire].links[shelfId],

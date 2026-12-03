@@ -2,6 +2,10 @@
 
 ZedComm adds wired electronics to Project Zomboid Build 42 singleplayer. Craft parts under **Crafting > ZedComm**. [Recipes and Electrical requirements](recipes.md).
 
+## Install the development build
+
+On Windows, download or clone the repository. Copy the entire [ZedComm Workshop item](../workshop/ZedComm/) into the game's user-data `Workshop` folder as `ZedComm` (`%USERPROFILE%\Zomboid\Workshop\ZedComm` on a default Windows setup). Start Project Zomboid and enable **ZedComm** in the Mods menu.
+
 ## Place and wire a circuit
 
 For physical actions such as placing a device or fitting an adapter, your character walks to a reachable tile before starting work. If every approach is blocked, the action stops.
